@@ -12,10 +12,10 @@ Node.js (use a version supported by the installed Prisma 7 release, such as Node
 npm ci
 ```
 
-Create a local PostgreSQL database named `library_db`. Copy `.env.example` to `.env` and replace the database credentials. Set both JWT secrets before starting:
+Create a local PostgreSQL database named `library_secure_db`. Copy `.env.example` to `.env` and replace the database credentials. Set both JWT secrets before starting:
 
 ```dotenv
-DATABASE_URL="postgresql://postgres:YOUR_PASSWORD@localhost:5432/library_db?schema=public"
+DATABASE_URL="postgresql://postgres:YOUR_PASSWORD@localhost:5432/library_secure_db?schema=public"
 PORT=3000
 JWT_ACCESS_SECRET=<independently-generated-random-secret>
 JWT_REFRESH_SECRET=<different-independently-generated-random-secret>
