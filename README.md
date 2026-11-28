@@ -1,112 +1,139 @@
+﻿# Session 7 - Secure Your Library API
 
-# Library Book Management API — Session 6
+An Express and TypeScript REST API that extends Session 6's persistent library CRUD with authentication, role authorization, and renewable sessions. PostgreSQL stores books, users, and refresh token hashes through Prisma ORM 7 and its PostgreSQL adapter.
 
-## Project Overview
+## Technologies and structure
 
-An upgraded Library Book Management REST API from
-Session 4, using Prisma ORM and PostgreSQL instead
-of in-memory storage.
+Node.js (use a version supported by the installed Prisma 7 release, such as Node 24 LTS), TypeScript, Express 5, PostgreSQL, Prisma 7, Zod, Argon2, jsonwebtoken, dotenv, and Postman. Routes delegate to controllers and services; middleware handles authentication, request logging, and centralized JSON errors. Prisma models are `Book`, `User`, and `RefreshToken`.
 
-## Technologies
+## Install and run
 
-- Node.js
-- TypeScript
-- Express 5
-- PostgreSQL
-- Prisma ORM 7
-- Zod
-- Postman
+```sh
+npm ci
+```
 
-## Features
+Create a local PostgreSQL database named `library_db`. Copy `.env.example` to `.env` and replace the database credentials. Set both JWT secrets before starting:
 
-- Persistent database storage
-- Type-safe CRUD operations
-- Request validation using Zod
-- Centralized error handling
-- Layered architecture
-- Asynchronous database operations
-- Preserved API contract from Session 4
+```dotenv
+DATABASE_URL="postgresql://postgres:YOUR_PASSWORD@localhost:5432/library_db?schema=public"
+PORT=3000
+JWT_ACCESS_SECRET=<independently-generated-random-secret>
+JWT_REFRESH_SECRET=<different-independently-generated-random-secret>
+```
 
-## Project Setup
+Generate each secret separately with the following command and paste the outputs into your local `.env`:
 
-1. Install dependencies:
+```sh
+node -e "console.log(require('node:crypto').randomBytes(48).toString('hex'))"
+```
 
-   npm install
+Both secrets must contain at least 32 characters and must differ; startup rejects invalid configuration. Do not commit `.env`, credentials, or issued tokens. Token lifetimes are currently fixed in `src/lib/jwt.ts`, rather than environment variables. `PORT` defaults to 3000 and must be between 1 and 65535.
 
-2. Create a PostgreSQL database named library_db.
+### Database and Prisma 7
 
-3. Create a .env file and configure DATABASE_URL.
+`prisma7.config.ts` loads dotenv, locates `prisma/schema.prisma` and `prisma/migrations`, and supplies the migration datasource URL. This custom filename must be passed explicitly. Runtime database access uses `PrismaPg` in `src/lib/prisma.ts`.
 
-4. Apply database migrations:
+```sh
+npx prisma migrate dev --config prisma7.config.ts
+npx prisma generate --config prisma7.config.ts
+npm run typecheck
+npm run build
+npm run dev
+```
 
-   npx prisma migrate dev --config prisma7.config.ts
+Committed migrations create books first, then users, roles, and refresh tokens. Prisma Client is generated into `src/generated/prisma` (ignored by Git); generate it before building a fresh checkout. For an existing deployment, apply committed migrations with `npx prisma migrate deploy --config prisma7.config.ts` instead of development migrations.
 
-5. Generate Prisma Client:
+The API listens at `http://localhost:3000` by default. Use `npm run build` followed by `npm start` to run compiled code. `GET /health` returns `{ "status": "ok" }`.
 
-   npx prisma generate --config prisma7.config.ts
+## Authentication and sessions
 
-6. Start the server:
+- **Register:** POST `/api/auth/register` with `name`, `email`, and `password`. Names are trimmed and require at least two characters. Emails are trimmed and normalized to lowercase. Passwords require 8-128 characters. Registration returns a public user object and always assigns `USER`; strict validation rejects a submitted `role` field with 400. Duplicate email returns 409, including a database uniqueness conflict.
+- **Password hashing:** Argon2id produces `passwordHash`; login uses `argon2.verify`. Plaintext passwords and hashes are excluded from public user responses.
+- **Login:** POST `/api/auth/login` with `email` and `password`. Success returns `{ "data": { "accessToken": "...", "refreshToken": "...", "user": { "id": "...", "name": "...", "email": "...", "role": "USER" } } }`. Unknown email or incorrect password returns 401 with `Invalid credentials`.
+- **Access token:** HS256 JWT valid for 15 minutes, containing `sub`, `role`, and `type: "access"`. Send `Authorization: Bearer <accessToken>` on all book requests.
+- **Refresh token:** Separately signed HS256 JWT valid for seven days, containing `sub`, `type: "refresh"`, and a random `jti`. Only its SHA-256 hash is persisted, along with user ID and expiry.
+- **Rotation:** POST `/api/auth/refresh` with `{ "refreshToken": "..." }`. Signature, type, subject, stored hash, and expiry are checked. A transaction consumes the old stored token and creates a replacement, returning a new access/refresh pair. Reusing the old refresh token returns 401. Clients must replace their saved pair after success.
+- **Logout:** POST `/api/auth/logout` with the refresh token. Its stored hash is deleted; the response is 204 even if already absent. That refresh token can no longer renew the session. Logout affects the supplied refresh token only; issued access tokens remain valid until expiry. Reuse rejection does not revoke every other session belonging to the user.
+- **Middleware:** `authenticate` verifies the access JWT, restricts the algorithm to HS256, validates token type, subject, and role, then populates `req.user`. Missing, invalid, or expired credentials return 401. `requireAdmin` rejects an authenticated USER with 403. Roles in existing access tokens remain unchanged until a new token is issued or the token expires.
 
-   npm run dev
+### Provision an ADMIN locally
 
-Server URL: http://localhost:3000
+There is no public role-management or ADMIN-registration endpoint. Register a separate account normally, then use a trusted database administrator workflow to promote that account. For local testing, open:
 
-## API Endpoints
+```sh
+npx prisma studio --config prisma7.config.ts
+```
 
-| Method | Endpoint | Description | Status |
-|--------|----------|-------------|--------|
-| GET | /api/books | Get all books | 200 |
-| GET | /api/books/:id | Get a book | 200 |
-| POST | /api/books | Create a book | 201 |
-| PATCH | /api/books/:id | Update a book | 200 |
-| DELETE | /api/books/:id | Delete a book | 204 |
+In the `User` table, locate the intended account by its normalized email, change its role to `ADMIN`, and save. Log in again to obtain an access token carrying the new role. Set that account's credentials only in local Postman variables.
 
-## Database Model
+## API endpoints
 
-The Book model contains:
+Success responses use `{ "data": ... }`, except `/health` and empty 204 responses. Errors use `{ "error": { "message": "..." } }`; Zod validation errors also include `details`. Invalid request bodies return 400, unknown routes return 404, and unexpected failures return a generic 500.
 
-- id: String (UUID)
-- title: String
-- author: String
-- genre: String
-- available: Boolean
+| Method | Endpoint | Access | Success | Request body / behavior |
+| --- | --- | --- | --- | --- |
+| GET | `/health` | Public | 200 | Server health |
+| POST | `/api/auth/register` | Public | 201 | `name`, `email`, `password`; returns public user |
+| POST | `/api/auth/login` | Public | 200 | `email`, `password`; returns token pair and user |
+| POST | `/api/auth/refresh` | Refresh token in body | 200 | `refreshToken`; returns replacement pair |
+| POST | `/api/auth/logout` | Refresh token in body | 204 | `refreshToken`; removes stored hash |
+| GET | `/api/books` | USER / ADMIN | 200 | List books |
+| GET | `/api/books/:id` | USER / ADMIN | 200 | Read book; 404 if absent |
+| POST | `/api/books` | ADMIN | 201 | `title`, `author`, `genre`, `available` |
+| PATCH | `/api/books/:id` | ADMIN | 200 | At least one book field; 404 if absent |
+| DELETE | `/api/books/:id` | ADMIN | 204 | Delete book; 404 if absent |
 
-## Testing and Verification
+Book IDs are server-generated UUID strings. Title, author, and genre must be nonempty trimmed strings; available must be a boolean. Creation requires all four fields. Unknown body fields are rejected.
 
-All CRUD endpoints were tested using Postman.
+| Book operation | Visitor | USER | ADMIN |
+| --- | --- | --- | --- |
+| List / read | 401 | Allowed | Allowed |
+| Create | 401 | 403 | Allowed |
+| Update | 401 | 403 | Allowed |
+| Delete | 401 | 403 | Allowed |
 
-- GET all books: Passed
-- GET book by ID: Passed
-- POST create book: Passed
-- PATCH update book: Passed
-- DELETE book: Passed
-- Invalid request validation (400): Passed
-- Book not found (404): Passed
-- Data persistence after server restart: Passed
-- TypeScript typecheck: Passed
-- Project build: Passed
+## Postman collection and manual verification
 
-## AI Usage and Verification
+Import `postman/secure-library-api.postman_collection.json`. No existing collection was present in this checkout; this collection supplies the Session 7 scenarios.
 
-ChatGPT was used to assist with:
+1. Start the API against a local test database and provision a separate ADMIN as above.
+2. Set collection variables `baseUrl`, `adminEmail`, and `adminPassword` locally. Leave USER credentials empty to generate a fresh email and password during registration, or supply your own test values. Avoid environment variables with the same names because they override collection values.
+3. Run the entire collection once, in saved order, using Collection Runner. Requests save returned tokens, user ID, book ID, and the previous refresh token into collection variables. ADMIN creates the test book before USER permission checks and deletes it afterward.
+4. For another full run, clear `userEmail` and `userPassword` to create a new USER. Reusing the registered email intentionally makes the initial registration return 409. Test users remain in the database; remove them through your trusted local database workflow when finished.
+5. Before exporting or sharing, clear all passwords, emails identifying real accounts, IDs, and runtime token variables. The committed collection contains empty credential/token values and deliberately invalid test strings only.
 
-- Prisma installation and configuration.
-- Database schema and migration setup.
-- Troubleshooting PostgreSQL authentication.
-- Refactoring in-memory CRUD operations.
-- Updating controllers with async/await.
-- Preparing API testing scenarios.
-- Reviewing and documenting the implementation.
+Every request asserts its expected HTTP status. Additional assertions check the registered role, absence of a password hash, login roles, updated availability, and changed refresh token. These assertions support repeatable checks; they are not an exhaustive security audit.
 
-The AI-generated suggestions were verified manually
-using TypeScript typecheck, project build, Prisma
-migrations, and Postman endpoint testing.
+The developer reports successful manual Postman testing of the implementation. No exported run report or screenshots were supplied, so the table records the acceptance criteria for reproducing those checks rather than claiming this newly prepared collection was executed.
 
-Data persistence was verified by restarting the server
-and retrieving existing books from PostgreSQL.
+| Scenario | Expected result |
+| --- | --- |
+| Register / login | 201 USER without password hash / 200 with token pair |
+| Duplicate email | 409 |
+| Register with `role: ADMIN` | 400 |
+| Wrong password | 401 |
+| Visitor requests to all five book endpoints | 401 |
+| Invalid access token | 401 |
+| USER list / read | 200 |
+| USER create / update / delete | 403 |
+| ADMIN create / list / read / update / delete | 201 / 200 / 200 / 200 / 204 |
+| Read deleted book | 404 |
+| Refresh and use replacement access token | 200 / 200 |
+| Reuse previous refresh token after rotation | 401 |
+| Logout / refresh after logout | 204 / 401 |
 
-## Author
+### Automated tests and executed results (2026-11-28)
 
-Joud Kattaa
+`npm test` builds the project and runs `tests/books.test.mjs` against the PostgreSQL database configured by `DATABASE_URL`. Apply migrations first and use a local test database. The suite starts its own HTTP server, generates ephemeral signing keys and random credentials, registers USER and ADMIN fixtures, promotes only its own ADMIN fixture through Prisma, and removes its own accounts, refresh tokens, and books afterward. Existing books are preserved; an empty database is not required.
 
-Session 6 — Backend Development Assignment
+Executed successfully on 2026-11-28: `npm run typecheck`, `npm run build`, and `npm test` (14 tests passed, zero failed or skipped). Coverage retains CRUD, partial updates, body validation, 404, malformed/oversized JSON, PORT validation, and generic 500 responses. Added checks cover guest denial, USER read-only access, ADMIN CRUD, registration validation and role escalation, duplicate email, incorrect login credentials, Argon2id storage, safe login responses, JWT lifetime and invalid/expired/type/role/algorithm/signature rejection, refresh token hash storage and rotation, replay rejection, idempotent logout, and continued access-token validity after logout. The printed `Internal test failure` stack is deliberately generated by the passing generic-500 test.
+
+The collection JSON, embedded JavaScript syntax, variable references, and empty saved credentials were checked separately. The new Postman collection itself has not been executed here. Automated tests do not establish fresh-database migration success, restart persistence, or an exhaustive security audit.
+
+## AI usage and verification
+
+ChatGPT assisted the project workflow with Prisma configuration, migration setup, PostgreSQL troubleshooting, asynchronous CRUD refactoring, and testing/documentation suggestions. In this documentation update, AI reviewed the authentication implementation and prepared the README, environment example, and Postman collection against the source code.
+
+Verify AI suggestions against actual route definitions, Zod schemas, Prisma models, middleware, and service behavior. Run TypeScript checks and build, apply migrations in the intended test database, and inspect Postman status codes and response bodies. Check rotation by submitting the old token after renewal and logout by attempting renewal after logout. Confirm persistence by restarting the server and retrieving an existing book with a valid access token. Record observed results separately from expected outcomes; do not treat generated assertions or documentation as evidence of an executed test.
+
+Author: Joud Kattaa - Session 7 Backend Development Assignment.
