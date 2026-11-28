@@ -28,3 +28,23 @@ export async function login(
   res.status(200).json({ data: result });
 }
 
+export async function refresh(
+  req: Request,
+  res: Response
+): Promise<void> {
+  const data = refreshSchema.parse(req.body);
+  const result = await authService.refresh(data.refreshToken);
+
+  res.status(200).json({ data: result });
+}
+
+export async function logout(
+  req: Request,
+  res: Response
+): Promise<void> {
+  const data = refreshSchema.parse(req.body);
+
+  await authService.logout(data.refreshToken);
+
+  res.status(204).send();
+}

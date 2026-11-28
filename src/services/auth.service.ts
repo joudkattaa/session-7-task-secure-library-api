@@ -111,3 +111,72 @@ export async function login(data: LoginInput) {
   };
 }
 
+export async function refresh(token: string) {
+  let payload;
+
+  try {
+    payload = verifyRefreshToken(token);
+  } catch {
+    throw new HttpError(401, "Invalid refresh token");
+  }
+
+  if (
+    typeof payload === "string" ||
+    payload.type !== "refresh" ||
+    typeof payload.sub !== "string"
+  ) {
+    throw new HttpError(401, "Invalid refresh token");
+  }
+
+  const tokenHash = hashToken(token);
+
+  return prisma.$transaction(async (tx) => {
+    const storedToken = await tx.refreshToken.findUnique({
+      where: { tokenHash },
+      include: { user: true }
+    });
+
+    if (
+      !storedToken ||
+      storedToken.expiresAt <= new Date() ||
+      storedToken.userId !== payload.sub
+    ) {
+      throw new HttpError(401, "Invalid refresh token");
+    }
+
+    const deleted = await tx.refreshToken.deleteMany({
+      where: { tokenHash }
+    });
+
+    if (deleted.count !== 1) {
+      throw new HttpError(401, "Invalid refresh token");
+    }
+
+    const accessToken = generateAccessToken(
+      storedToken.user.id,
+      storedToken.user.role
+    );
+
+    const refreshToken = generateRefreshToken(
+      storedToken.user.id
+    );
+
+    await tx.refreshToken.create({
+      data: {
+        tokenHash: hashToken(refreshToken),
+        userId: storedToken.user.id,
+        expiresAt: new Date(
+          Date.now() + 7 * 24 * 60 * 60 * 1000
+        )
+      }
+    });
+
+    return { accessToken, refreshToken };
+  });
+}
+
+export async function logout(token: string): Promise<void> {
+  await prisma.refreshToken.deleteMany({
+    where: { tokenHash: hashToken(token) }
+  });
+}
