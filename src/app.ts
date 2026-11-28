@@ -3,6 +3,7 @@ import { bookRouter } from "./routes/book.routes.js";
 import { requestLogger } from "./middleware/request-logger.js";
 import { errorHandler } from "./middleware/error-handler.js";
 import { HttpError } from "./errors/http-error.js";
+import authRouter from "./routes/auth.routes.js";
 
 export const app = express();
 
@@ -14,6 +15,7 @@ app.get("/health", (_req, res) => {
 });
 
 app.use("/api/books", bookRouter);
+app.use("/api/auth", authRouter);
 
 app.use((_req, _res, next) => {
   next(new HttpError(404, "Route not found"));
