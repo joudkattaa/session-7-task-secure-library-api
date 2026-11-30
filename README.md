@@ -137,3 +137,13 @@ ChatGPT assisted the project workflow with Prisma configuration, migration setup
 Verify AI suggestions against actual route definitions, Zod schemas, Prisma models, middleware, and service behavior. Run TypeScript checks and build, apply migrations in the intended test database, and inspect Postman status codes and response bodies. Check rotation by submitting the old token after renewal and logout by attempting renewal after logout. Confirm persistence by restarting the server and retrieving an existing book with a valid access token. Record observed results separately from expected outcomes; do not treat generated assertions or documentation as evidence of an executed test.
 
 Author: Joud Kattaa - Session 7 Backend Development Assignment.
+
+## Backend security (Session 8)
+
+Books remain shared: authenticated USER and ADMIN accounts can read; only ADMIN can create, patch or delete. Registration cannot assign roles. Refresh token rotation verifies the token subject against its stored owner and consumes each token once. No schema changes or database migration are required; continue using `library_secure_db`.
+
+Set `CORS_ORIGINS` to comma-separated trusted frontend origins. Unlisted browser origins receive 403; requests without Origin remain available to Postman and server clients. Credentialed CORS is enabled. Helmet supplies security headers. API requests are limited per IP to 100/minute and login additionally to 5/15 minutes, returning JSON 429 and rate limit headers. The default memory store is per process; multiple instances require a shared store. Proxy trust is disabled: configure it only for a known deployment proxy before deploying behind one.
+
+Login and refresh preserve JSON tokens and also set a seven-day HttpOnly refresh cookie scoped to `/api/auth`, with SameSite=Strict. Production always sets Secure; use HTTPS. Local HTTP development can use `COOKIE_SECURE=false`. Cookie refresh takes precedence over JSON input. Obtain a CSRF token from `GET /api/auth/csrf` and send its returned value in `X-CSRF-Token` on unsafe requests carrying the refresh cookie (including logout). The CSRF cookie is also HttpOnly. Logout clears both cookies. Bearer/JSON clients without cookies retain the original flow; disable Postman's cookie jar for legacy body-token scenarios. Authentication responses are not cached.
+
+Run `npm run typecheck`, `npm run build`, and `npm test`. Tests create uniquely named accounts/books in the existing database and clean up only their own records. Rate limit checks should run in an isolated app process so their counters do not affect CRUD checks.
