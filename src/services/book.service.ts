@@ -1,4 +1,4 @@
-import { bookListCache } from "../lib/cache.js";
+import { bookListCache, getBookListGeneration, invalidateBookLists } from "../lib/cache.js";
 import { bookListCacheKey } from "../lib/book-cache-key.js";
 
 import { prisma } from "../lib/prisma.js";
@@ -15,8 +15,9 @@ export async function getBooks(query = ""): Promise<Book[]> {
     const cached = bookListCache.get<Book[]>(key);
     if (cached !== undefined) return cached;
   } catch { /* Cache failures must not prevent database reads. */ }
+  const generation = getBookListGeneration();
   const books = await prisma.book.findMany();
-  try { bookListCache.set(key, books); } catch { /* Full cache: serve database data. */ }
+  try { if (generation === getBookListGeneration()) bookListCache.set(key, books); } catch { /* Full cache: serve database data. */ }
   return books;
 }
 
@@ -35,9 +36,11 @@ export async function getBookById(id: string): Promise<Book> {
 export async function createBook(
   data: CreateBookInput
 ): Promise<Book> {
-  return prisma.book.create({
+  const book = await prisma.book.create({
     data
   });
+  invalidateBookLists();
+  return book;
 }
 
 export async function updateBook(
@@ -46,10 +49,12 @@ export async function updateBook(
 ): Promise<Book> {
   await getBookById(id);
 
-  return prisma.book.update({
+  const book = await prisma.book.update({
     where: { id },
     data
   });
+  invalidateBookLists();
+  return book;
 }
 
 export async function deleteBook(id: string): Promise<void> {
@@ -58,5 +63,7 @@ export async function deleteBook(id: string): Promise<void> {
   await prisma.book.delete({
     where: { id }
   });
+  invalidateBookLists();
 }
+
 

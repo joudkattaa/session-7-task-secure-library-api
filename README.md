@@ -1,4 +1,4 @@
-ï»¿# Session 7 - Secure Your Library API
+# Session 7 - Secure Your Library API
 
 An Express and TypeScript REST API that extends Session 6's persistent library CRUD with authentication, role authorization, and renewable sessions. PostgreSQL stores books, users, and refresh token hashes through Prisma ORM 7 and its PostgreSQL adapter.
 
@@ -158,7 +158,7 @@ Newman is intentionally external: its current dependency tree has unresolved adv
 
 Validation: Postman/Newman 120 requests, 123 assertions, zero failures; automated suite 15 tests. Temporary fixture credentials are generated in memory and are not exported.
 
-### Session 8 Topic 2 â€” Step 1: cache integration
+### Session 8 Topic 2 — Step 1: cache integration
 
 Installed `node-cache` and configured the reusable `bookListCache` instance in `src/lib/cache.ts`. Following the instructor's `ticket-list-cache.ts` configuration, it uses cloned values, a bounded key count, and periodic expiry checks. `CACHE_TTL_SECONDS` defaults to 60 and `CACHE_MAX_KEYS` to 500; both must be positive integers. The cleanup interval is half the TTL (minimum one second).
 
@@ -166,10 +166,17 @@ This step only prepares the cache infrastructure. Book endpoints still read Post
 
 Reference: https://github.com/yassin-nashar/Core-Istanbul-Backend-Course/tree/Session-8/session-08-support-ticket-api-cache
 
-### Session 8 Topic 2 â€” Step 2: cache-aside book lists
+### Session 8 Topic 2 — Step 2: cache-aside book lists
 
 `getBooks` checks the configured `node-cache` instance first and queries PostgreSQL only on a miss, caching successful list results. Empty lists are cacheable; database failures are not cached, and cache failures fall back to database reads. Keys hash normalized query parameters: parameter names are sorted, repeated-value order is preserved, and different values use separate keys. Query parameters retain their previous behavior (no filtering or pagination is introduced).
 
 Authentication still executes before list access. USER and ADMIN share the same library catalogue, so keys need no user scope; no credentials, JWTs, cookies, or user records are cached. Individual book reads and mutations continue to use PostgreSQL directly.
 
-Mutation-triggered invalidation is deliberately deferred to Step 3. List responses may therefore remain stale until their configured TTL expires. CRUD regression fixtures explicitly clear cache in the test helper to verify storage independently; production mutation handlers do not clear it. Cache tests verify database call counts for hits/misses, query separation, clone isolation, failure fallback, and authenticated access to a warm cache.
+Step 3 now invalidates all cached list queries after successful mutations. CRUD regression fixtures exercise production invalidation without test-only cache clearing. Cache tests verify database call counts for hits/misses, query separation, clone isolation, failure fallback, and authenticated access to a warm cache.
+
+
+### Session 8 Topic 2 — Step 3: TTL and invalidation
+
+The configurable `CACHE_TTL_SECONDS` default remains 60 seconds. After PostgreSQL successfully creates, updates or deletes a book, the service clears the dedicated book-list cache, including every query variant. Failed mutations leave cached lists intact. A generation counter prevents list reads already in progress from repopulating the cache after invalidation; a subsequent request reloads from PostgreSQL. An already-running request may still return its pre-mutation snapshot.
+
+Tests advance the clock past the configured TTL and verify a new database read. Separate create/update/delete tests warm multiple keys, verify failed-write behavior, then confirm successful invalidation and fresh database results. Existing HTTP CRUD tests now run without fixture-driven cache clearing. Invalidation is local to this process, matching the existing in-memory cache architecture; external database writes and other server processes rely on TTL expiry. Step 4 is not included.

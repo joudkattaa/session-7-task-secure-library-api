@@ -9,3 +9,13 @@ export const bookListCache = new NodeCache({
   useClones: true,
 });
 
+
+// A generation prevents an older in-flight list read from repopulating the cache.
+let bookListGeneration = 0;
+export function getBookListGeneration(): number {
+  return bookListGeneration;
+}
+export function invalidateBookLists(): void {
+  bookListGeneration += 1;
+  bookListCache.flushAll();
+}
