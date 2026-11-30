@@ -16,7 +16,13 @@ export async function getBooks(query = ""): Promise<Book[]> {
     if (cached !== undefined) return cached;
   } catch { /* Cache failures must not prevent database reads. */ }
   const generation = getBookListGeneration();
-  const books = await prisma.book.findMany();
+  const rows = await prisma.book.findMany({
+    select: { id: true, title: true, author: true, genre: true, available: true },
+  });
+  // Explicit projection prevents future relations or private fields entering the cache.
+  const books: Book[] = rows.map(({ id, title, author, genre, available }) => ({
+    id, title, author, genre, available,
+  }));
   try { if (generation === getBookListGeneration()) bookListCache.set(key, books); } catch { /* Full cache: serve database data. */ }
   return books;
 }
@@ -65,5 +71,6 @@ export async function deleteBook(id: string): Promise<void> {
   });
   invalidateBookLists();
 }
+
 
 

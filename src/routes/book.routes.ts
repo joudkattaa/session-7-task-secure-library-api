@@ -8,6 +8,11 @@ import {
 
 export const bookRouter = Router();
 
+// Browser/proxy caches must not serve authenticated content without rechecking access.
+bookRouter.use((_req, res, next) => {
+  res.set("Cache-Control", "no-store");
+  next();
+});
 bookRouter.use(authenticate);
 
 bookRouter.get("/", bookController.getBooks);
@@ -19,3 +24,4 @@ bookRouter.post("/", requireAdmin, bookController.createBook);
 bookRouter.patch("/:id", requireAdmin, bookController.updateBook);
 
 bookRouter.delete("/:id", requireAdmin, bookController.deleteBook);
+
