@@ -1,0 +1,10 @@
+import { randomBytes } from 'node:crypto';
+import { requireSafeTestDatabaseUrl } from './helpers/test-database.mjs';
+process.env.NODE_ENV = 'test';
+process.env.DATABASE_URL = requireSafeTestDatabaseUrl(process.env.TEST_DATABASE_URL);
+process.env.JWT_ACCESS_SECRET = randomBytes(48).toString('hex');
+process.env.JWT_REFRESH_SECRET = randomBytes(48).toString('hex');
+process.env.COOKIE_SECURE = 'false';
+process.env.CORS_ORIGINS = 'http://localhost:5173';
+process.env.CACHE_TTL_SECONDS = '60';
+process.env.CACHE_MAX_KEYS = '500';

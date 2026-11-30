@@ -1,3 +1,4 @@
+import './setup.mjs';
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
