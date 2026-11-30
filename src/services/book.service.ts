@@ -1,3 +1,5 @@
+import { bookListCache } from "../lib/cache.js";
+import { bookListCacheKey } from "../lib/book-cache-key.js";
 
 import { prisma } from "../lib/prisma.js";
 import type { Book } from "../models/book.js";
@@ -7,8 +9,15 @@ import type {
 } from "../schemas/book.schema.js";
 import { HttpError } from "../errors/http-error.js";
 
-export async function getBooks(): Promise<Book[]> {
-  return prisma.book.findMany();
+export async function getBooks(query = ""): Promise<Book[]> {
+  const key = bookListCacheKey(query);
+  try {
+    const cached = bookListCache.get<Book[]>(key);
+    if (cached !== undefined) return cached;
+  } catch { /* Cache failures must not prevent database reads. */ }
+  const books = await prisma.book.findMany();
+  try { bookListCache.set(key, books); } catch { /* Full cache: serve database data. */ }
+  return books;
 }
 
 export async function getBookById(id: string): Promise<Book> {
@@ -50,3 +59,4 @@ export async function deleteBook(id: string): Promise<void> {
     where: { id }
   });
 }
+

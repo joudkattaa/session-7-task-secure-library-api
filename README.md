@@ -165,3 +165,11 @@ Installed `node-cache` and configured the reusable `bookListCache` instance in `
 This step only prepares the cache infrastructure. Book endpoints still read PostgreSQL directly; cache-aside, list keys, invalidation and response caching are deferred. No authentication data or book data is stored in the cache by the application. Memory is local to each process and is lost on restart.
 
 Reference: https://github.com/yassin-nashar/Core-Istanbul-Backend-Course/tree/Session-8/session-08-support-ticket-api-cache
+
+### Session 8 Topic 2 — Step 2: cache-aside book lists
+
+`getBooks` checks the configured `node-cache` instance first and queries PostgreSQL only on a miss, caching successful list results. Empty lists are cacheable; database failures are not cached, and cache failures fall back to database reads. Keys hash normalized query parameters: parameter names are sorted, repeated-value order is preserved, and different values use separate keys. Query parameters retain their previous behavior (no filtering or pagination is introduced).
+
+Authentication still executes before list access. USER and ADMIN share the same library catalogue, so keys need no user scope; no credentials, JWTs, cookies, or user records are cached. Individual book reads and mutations continue to use PostgreSQL directly.
+
+Mutation-triggered invalidation is deliberately deferred to Step 3. List responses may therefore remain stale until their configured TTL expires. CRUD regression fixtures explicitly clear cache in the test helper to verify storage independently; production mutation handlers do not clear it. Cache tests verify database call counts for hits/misses, query separation, clone isolation, failure fallback, and authenticated access to a warm cache.

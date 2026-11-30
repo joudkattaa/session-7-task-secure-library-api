@@ -11,6 +11,7 @@ process.env.JWT_ACCESS_SECRET = randomBytes(48).toString("hex");
 process.env.JWT_REFRESH_SECRET = randomBytes(48).toString("hex");
 const { app } = await import("../dist/app.js");
 const { prisma } = await import("../dist/lib/prisma.js");
+const { bookListCache } = await import("../dist/lib/cache.js");
 import express from "express";
 import { errorHandler } from "../dist/middleware/error-handler.js";
 
@@ -52,6 +53,8 @@ after(async () => {
 });
 
 async function request(path, method = "GET", body, token = adminToken) {
+  // CRUD regression fixtures require fresh lists; production invalidation is deferred to Step 3.
+  if (method !== "GET") bookListCache.flushAll();
   const response = await fetch(`${baseUrl}${path}`, {
     method,
     headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
@@ -254,3 +257,16 @@ test("refresh rotates stored hashes, rejects replay, and logout preserves access
   assert.equal((await request("/api/auth/refresh", "POST", { refreshToken }, null)).status, 401);
   assert.equal((await request("/api/books", "GET", undefined, accessToken)).status, 200);
 });
+
+
+test("warm list cache remains behind authentication and is shared by permitted readers", async () => {
+  bookListCache.flushAll();
+  assert.equal((await request('/api/books?cacheProbe=1', 'GET', undefined, userToken)).status, 200);
+  const stats = { ...bookListCache.getStats() };
+  assert.equal((await request('/api/books?cacheProbe=1', 'GET', undefined, adminToken)).status, 200);
+  assert.equal(bookListCache.getStats().hits, stats.hits + 1);
+  const hits = bookListCache.getStats().hits;
+  assert.equal((await request('/api/books?cacheProbe=1', 'GET', undefined, null)).status, 401);
+  assert.equal(bookListCache.getStats().hits, hits);
+});
+

@@ -9,10 +9,10 @@ import {
 type BookRequest = Request<{ id: string }>;
 
 export async function getBooks(
-  _req: Request,
+  req: Request,
   res: Response
 ): Promise<void> {
-  const books = await bookService.getBooks();
+  const books = await bookService.getBooks(req.originalUrl.split("?")[1] ?? "");
   res.status(200).json({ data: books });
 }
 
@@ -49,3 +49,4 @@ export async function deleteBook(
   await bookService.deleteBook(req.params.id);
   res.status(204).send();
 }
+
