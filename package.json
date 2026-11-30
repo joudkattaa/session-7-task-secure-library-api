@@ -4,14 +4,15 @@
   "description": "",
   "main": "dist/server.js",
   "scripts": {
-    "test": "npm run test:unit && npm run test:legacy",
+    "test": "npm run test:unit && npm run test:legacy && npm run test:integration",
     "dev": "tsx watch src/server.ts",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
     "build": "tsc",
     "start": "node dist/server.js",
     "test:legacy": "npm run build && node scripts/run-tests.mjs legacy",
     "test:vitest": "npm run test:unit",
-    "test:unit": "vitest run --config vitest.unit.config.ts"
+    "test:unit": "vitest run --config vitest.unit.config.ts",
+    "test:integration": "node scripts/run-tests.mjs integration"
   },
   "keywords": [],
   "author": "",

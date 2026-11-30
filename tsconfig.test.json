@@ -10,6 +10,7 @@
     "src/**/*.ts",
     "tests/**/*.ts",
     "vitest.config.ts",
-    "vitest.unit.config.ts"
+    "vitest.unit.config.ts",
+    "vitest.integration.config.ts"
   ]
 }

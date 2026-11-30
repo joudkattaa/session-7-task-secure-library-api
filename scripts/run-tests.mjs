@@ -21,7 +21,7 @@ try {
     }
   } finally { await isolated.end(); }
   const mode = process.argv[2] ?? 'legacy';
-  const args = mode === 'vitest' ? ['node_modules/vitest/vitest.mjs', 'run'] : ['--import', './tests/setup.mjs', '--test', ...(await readdir('tests')).filter(x=>x.endsWith('.test.mjs')).map(x=>`tests/${x}`)];
+  const args = mode === 'vitest' || mode === 'integration' ? ['node_modules/vitest/vitest.mjs', 'run', '--config', 'vitest.integration.config.ts'] : ['--import', './tests/setup.mjs', '--test', ...(await readdir('tests')).filter(x=>x.endsWith('.test.mjs')).map(x=>`tests/${x}`)];
   const child = spawn(process.execPath, args, { stdio: 'inherit', env: { ...process.env, NODE_ENV:'test', DATABASE_URL:target.href, TEST_DATABASE_URL:target.href } });
   process.exitCode = await new Promise((resolve,reject)=>{child.once('error',reject);child.once('exit',code=>resolve(code ?? 1));});
 } finally {

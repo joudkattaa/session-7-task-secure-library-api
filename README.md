@@ -224,3 +224,11 @@ Vitest uses Node, explicit future `tests/unit/**/*.test.ts` and `tests/integrati
 Following the instructor's separate `vitest.unit.config.ts` approach, `npm run test:unit` (also `test:vitest`) runs 49 Vitest cases without PostgreSQL or an HTTP server. A dedicated environment supplies test-only signing secrets and a nonconnecting database URL; setup rejects accidental Prisma imports. No app or server is imported. `npm test` runs these unit cases and then the unchanged 23 legacy cases through the disposable database runner.
 
 Coverage includes canonical/query-specific cache keys (including encoding, duplicates, Unicode and empty inputs); book and authentication schema normalization, strictness, missing/invalid fields and password boundaries; and isolated JWT utility behavior for roles, lifetimes, refresh uniqueness, malformed/expired tokens, key separation and algorithm restrictions. All 49 unit cases and 23 legacy cases pass; typecheck and build pass. Production behavior, models, database settings and frontend files are unchanged. No Step 3 integration tests were added.
+
+### Slide 34 — Step 3: API integration tests
+
+Reviewed the instructor's `vitest.integration.config.ts` and adapted its sequential integration discovery, database guard and shared setup. Added 10 real API integration cases in `tests/integration/api.test.ts` using Vitest/Supertest and actual Prisma/PostgreSQL interactions. They verify registration normalization/storage, successful login/token persistence, duplicate/invalid auth requests, full book CRUD and response bodies, invalid writes leaving storage unchanged, and missing-resource 404 responses for GET/PATCH/DELETE.
+
+Run `npm run test:integration`. The existing disposable-database runner creates a unique database, applies migrations, supplies the guarded test URL, and removes only that generated database after execution. No mocks replace the API or database. Integration configuration fails without a safe TEST_DATABASE_URL. Normal library_secure_db settings, Prisma models and application code are unchanged. Dedicated security/caching expansions remain for Step 4.
+
+`npm test` now runs unit, legacy and integration suites. Verified: 49 unit cases + 23 legacy cases + 10 integration cases = 82 passing; typecheck and build pass. No frontend files were changed.
