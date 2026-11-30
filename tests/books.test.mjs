@@ -53,8 +53,6 @@ after(async () => {
 });
 
 async function request(path, method = "GET", body, token = adminToken) {
-  // CRUD regression fixtures require fresh lists; production invalidation is deferred to Step 3.
-  if (method !== "GET") bookListCache.flushAll();
   const response = await fetch(`${baseUrl}${path}`, {
     method,
     headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
@@ -269,5 +267,3 @@ test("warm list cache remains behind authentication and is shared by permitted r
   assert.equal((await request('/api/books?cacheProbe=1', 'GET', undefined, null)).status, 401);
   assert.equal(bookListCache.getStats().hits, hits);
 });
-
-
