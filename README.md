@@ -302,3 +302,37 @@ Repository: https://github.com/joudkattaa/session-7-task-secure-library-api — br
 Set these in Render's environment dashboard, never in tracked files: DATABASE_URL (the full Neon URL with its supplied SSL options); JWT_ACCESS_SECRET and JWT_REFRESH_SECRET (different random values, each at least 32 characters); NODE_ENV=production; COOKIE_SECURE=true; CORS_ORIGINS (comma-separated trusted frontend origins); TRUST_PROXY_HOPS=1 for the intended single-hop proxy path; CACHE_TTL_SECONDS=60; CACHE_MAX_KEYS=500. Let Render supply PORT. Do not set TEST_DATABASE_URL or upload .env/.env.neon. NODE_VERSION can override .node-version if deliberately chosen. Preserve the intended proxy topology and verify client-IP behavior after deployment before adding further proxies; never set blanket trust proxy=true. Default TRUST_PROXY_HOPS=0 preserves local behavior.
 
 Cookies remain SameSite=Strict: bearer access-token clients work across trusted origins, but cross-site browser cookie refresh requires a same-site frontend/API arrangement or a separate reviewed cookie-policy change. In-memory cache and rate counters are per process; use one instance for existing semantics. Do not run destructive tests against Neon. Disable automatic deployment if connecting this repository before deployment is authorized. No Render service is created by these preparation steps.
+
+### Topic 3 — Slide 47 Step 7: public HTTPS verification
+
+Public API: **https://secure-library-api.onrender.com**. Verified with isolated Newman runs over HTTPS using normal TLS verification, unique UUID-marked records and two temporary accounts. No existing ADMIN credentials were needed: only the temporary account registered by this run was promoted through the guarded Neon connection, then authenticated through the normal login endpoint. Never paste administrator passwords or JWT secrets into chat, tracked collections or README. For future existing-account verification, use local ignored environment files or Postman Vault rather than exported collection values.
+
+| Public check | Observed HTTP status |
+| --- | --- |
+| Health | 200 |
+| USER and temporary ADMIN registration | 201 each |
+| USER and ADMIN login | 200 each |
+| Missing/invalid JWT | 401 each |
+| Authenticated shared list | 200 |
+| CSRF bootstrap | 200 |
+| Missing/wrong CSRF on cookie refresh | 403 each |
+| Valid CSRF refresh rotation | 200 |
+| Previous refresh replay | 401 |
+| Rotated access JWT | 200 |
+| USER book creation/update/deletion | 403 each |
+| ADMIN book creation/update/deletion | 201 / 200 / 204 |
+| USER retrieval and list after creation | 200 each |
+| Identical list repeated as ADMIN | 200 |
+| Fresh list after update/deletion | 200 each |
+| Deleted book retrieval | 404 |
+| Trusted CORS origin | 200 |
+| Untrusted CORS origin | 403 |
+| Cookie logout | 204 |
+| Refresh after logout | 401 |
+| Read-only rate-header probe without JWT | 401 |
+
+All 30 scoped workflow requests passed their Newman HTTP assertions and additional in-memory checks; one further read-only Newman probe passed two assertions, confirming RateLimit and RateLimit-Policy headers. Verified trusted credentialed CORS, Helmet nosniff/CSP, no-store authentication responses, and Secure/HttpOnly/SameSite=Strict cookies. Refresh tokens changed on rotation, replay was rejected, and logout invalidated the rotated refresh token. Credential values were kept in memory and not printed or exported.
+
+Direct Neon reads confirmed deployed account registration and book creation/update persistence. CRUD and cleanup were restricted to this invocation's exact generated IDs/UUID marker. Both temporary accounts and any remaining temporary books were removed; account deletion cascaded only their refresh tokens. Zero matching account/book fixtures remained after cleanup. No resets, migrations, disposable database provisioning, destructive regression suites, local database writes or frontend changes were performed. The one-off verification scripts were removed.
+
+Repeated identical queries and fresh list content after create/update/delete passed; this demonstrates externally visible freshness and consistent shared responses. Actual cache hit/miss counters and TTL are not exposed publicly, so those internals cannot be proven over HTTPS alone; existing local integration coverage verifies them. Rate-limit headers were verified without deliberately exhausting the deployed service's limits. The runner allowed 45 seconds per request and up to three health attempts for free-tier cold starts; health succeeded without retry in this run. Public browser HTTPS cookie transport and multi-instance behavior are not simulated by Newman. Newman/pg emitted dependency deprecation/future SSL-mode warnings, without failing verification.
