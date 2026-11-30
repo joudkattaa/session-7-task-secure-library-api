@@ -157,3 +157,11 @@ The Session 8 security folder now executes exact status assertions, including 10
 Newman is intentionally external: its current dependency tree has unresolved advisories. Install it into an isolated temporary tooling directory, set `NEWMAN_PATH` to that directory's `node_modules/newman`, then run `npm run build` and `node scripts/run-postman-security.mjs`. Do not add Newman to the application's dependencies. Regenerate the security folder with `node scripts/update-security-collection.mjs` when editing its source cases.
 
 Validation: Postman/Newman 120 requests, 123 assertions, zero failures; automated suite 15 tests. Temporary fixture credentials are generated in memory and are not exported.
+
+### Session 8 Topic 2 — Step 1: cache integration
+
+Installed `node-cache` and configured the reusable `bookListCache` instance in `src/lib/cache.ts`. Following the instructor's `ticket-list-cache.ts` configuration, it uses cloned values, a bounded key count, and periodic expiry checks. `CACHE_TTL_SECONDS` defaults to 60 and `CACHE_MAX_KEYS` to 500; both must be positive integers. The cleanup interval is half the TTL (minimum one second).
+
+This step only prepares the cache infrastructure. Book endpoints still read PostgreSQL directly; cache-aside, list keys, invalidation and response caching are deferred. No authentication data or book data is stored in the cache by the application. Memory is local to each process and is lost on restart.
+
+Reference: https://github.com/yassin-nashar/Core-Istanbul-Backend-Course/tree/Session-8/session-08-support-ticket-api-cache

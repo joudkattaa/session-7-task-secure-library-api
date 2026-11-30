@@ -11,3 +11,13 @@ if (!result.success) {
 }
 
 export const PORT = result.data;
+
+const cacheSchema = z.object({
+  CACHE_TTL_SECONDS: z.string().regex(/^\d+$/).transform(Number).pipe(z.number().int().positive()).default(60),
+  CACHE_MAX_KEYS: z.string().regex(/^\d+$/).transform(Number).pipe(z.number().int().positive()).default(500),
+});
+const cacheResult = cacheSchema.safeParse(process.env);
+if (!cacheResult.success) {
+  throw new Error("CACHE_TTL_SECONDS and CACHE_MAX_KEYS must be positive integers");
+}
+export const cacheConfig = cacheResult.data;
