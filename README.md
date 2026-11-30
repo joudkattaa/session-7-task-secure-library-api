@@ -242,3 +242,37 @@ Added nine focused Vitest/Supertest cases, preserving the previous 82 tests. Rat
 `tests/integration/caching.test.ts` adds three cases: canonical hits/query-specific misses with a call-through Prisma spy; configured TTL expiry reloading a direct PostgreSQL change (Date.now advanced while sockets remain real); and multi-key create/update/delete invalidation with subsequent responses checked against PostgreSQL. Production TTL and security limits are unchanged. Rate-limit checks use fresh general counters and account for the single login earlier in that isolated test file.
 
 Validation: typecheck and build pass; 49 unit + 23 legacy + 19 integration cases = 91 passing. All database writes target the runner-created disposable database, never library_secure_db. No production, model, database configuration or frontend files changed. Step 5 is not included.
+
+### Slide 34 — Step 5: final run and review
+
+Compared the completed setup and scripts with the instructor's testing reference. We retain the 23 Node-runner regressions alongside isolated Vitest unit tests and guarded Vitest/Supertest integration tests. Unlike the reference's optional integration command, `npm test` always executes every suite; unavailable PostgreSQL fails the run rather than silently skipping integration coverage.
+
+| Slide 34 requirement | Final evidence | Result |
+| --- | --- | --- |
+| 1. Testing setup | Vitest/Supertest installed; independent unit config; guarded disposable PostgreSQL runner | Pass |
+| 2. Unit testing | 49 cases across 3 files: cache keys, validation, JWT utilities, with no database/server | Pass |
+| 3. Integration testing | Original 10 API/PostgreSQL cases retained: registration/login, CRUD, invalid inputs and missing resources | Pass |
+| 4. Security and caching | 9 additional integration cases plus existing regressions cover JWT/roles, refresh ownership, headers/CORS, cookies/CSRF, limits, cache keys/hits/misses/TTL/invalidation/freshness and safe payloads | Pass |
+| 5. Run and review | 91/91 automated cases; typecheck/build; audit clean; both Postman folders passed; cleanup verified | Pass |
+
+Final execution: 49 unit + 23 legacy + 19 integration cases passed, with no skipped/TODO/focused tests found. All 11 automated test files are discovered by their respective runners (3 unit, 5 legacy, 3 integration). Default Vitest now reuses the unit configuration instead of the stale setup-only config that permitted empty discovery. No assertions were weakened and no existing cases removed. The logged `Internal test failure` is the deliberate error-handler fixture, whose assertion passes.
+
+Security Postman: 120 requests / 123 assertions, zero failures. Caching Postman: 14 requests / 19 assertions, zero failures; direct cache hit/miss/invalidation observations also passed. Postman runners now require the same guarded setup as automated tests, and the disposable runner supports separate Postman modes. This fixes the previous possibility of running Postman fixtures against the application database. All four generated verification databases were independently confirmed absent after cleanup. No library_secure_db records were modified.
+
+Reproduction (PowerShell, project root):
+
+```powershell
+npm.cmd run typecheck
+npm.cmd run build
+npm.cmd test
+npm.cmd audit --json --fetch-retries=0 --fetch-timeout=15000
+# Install test tooling outside the project dependency tree:
+npm.cmd install --prefix "$env:TEMP/library-api-newman" newman --no-audit
+$env:NEWMAN_PATH = Join-Path $env:TEMP 'library-api-newman/node_modules/newman'
+npm.cmd run test:postman:security
+npm.cmd run test:postman:cache
+```
+
+Use the wrapper commands above instead of invoking Postman scripts directly; direct invocation without a disposable TEST_DATABASE_URL now fails before loading application code. PostgreSQL must be running and the configured role must have CREATE DATABASE permission. Unit-only checks remain available with `npm run test:unit`. Test-only configuration does not change normal application DATABASE_URL or production defaults.
+
+Remaining limits: this is targeted behavioral coverage, not an exhaustive penetration test or measured line-coverage guarantee. Cookie tests exercise attributes and CSRF over local HTTP, not browser HTTPS enforcement. In-memory invalidation is process-local; external writes rely on TTL. Abrupt termination can leave an isolated database for cleanup. Newman is external tooling with upstream dependency advisories and emits an fs.F_OK deprecation warning on this Node version; the project audit reports zero vulnerabilities. No frontend, production source, Prisma models or database configuration changed. Topic 3 has not started.

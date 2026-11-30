@@ -1,3 +1,4 @@
+import '../tests/setup.mjs';
 import { randomBytes, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
