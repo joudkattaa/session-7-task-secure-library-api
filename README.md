@@ -147,3 +147,13 @@ Set `CORS_ORIGINS` to comma-separated trusted frontend origins. Unlisted browser
 Login and refresh preserve JSON tokens and also set a seven-day HttpOnly refresh cookie scoped to `/api/auth`, with SameSite=Strict. Production always sets Secure; use HTTPS. Local HTTP development can use `COOKIE_SECURE=false`. Cookie refresh takes precedence over JSON input. Obtain a CSRF token from `GET /api/auth/csrf` and send its returned value in `X-CSRF-Token` on unsafe requests carrying the refresh cookie (including logout). The CSRF cookie is also HttpOnly. Logout clears both cookies. Bearer/JSON clients without cookies retain the original flow; disable Postman's cookie jar for legacy body-token scenarios. Authentication responses are not cached.
 
 Run `npm run typecheck`, `npm run build`, and `npm test`. Tests create uniquely named accounts/books in the existing database and clean up only their own records. Rate limit checks should run in an isolated app process so their counters do not affect CRUD checks.
+
+### Dependency audit and executable Postman checks
+
+The three high audit entries were one Effect ReDoS advisory propagated through `@prisma/config` and `prisma`. A scoped override pins Effect to patched 3.22.5, preserving Prisma 7.10.1. Keep this override until upstream Prisma adopts a patched release. No force fix or database migration was used.
+
+The Session 8 security folder now executes exact status assertions, including 100/minute API and 5/15-minute login boundaries, CORS, Helmet, Secure/HttpOnly/SameSite cookies, CSRF rejection/acceptance and USER/ADMIN permissions. The fixture runner starts a fresh server, creates unique accounts, and removes its records afterward. It sets Secure cookies explicitly and sends Cookie headers to exercise server checks over local HTTP; browser HTTPS cookie transport is outside this runner.
+
+Newman is intentionally external: its current dependency tree has unresolved advisories. Install it into an isolated temporary tooling directory, set `NEWMAN_PATH` to that directory's `node_modules/newman`, then run `npm run build` and `node scripts/run-postman-security.mjs`. Do not add Newman to the application's dependencies. Regenerate the security folder with `node scripts/update-security-collection.mjs` when editing its source cases.
+
+Validation: Postman/Newman 120 requests, 123 assertions, zero failures; automated suite 15 tests. Temporary fixture credentials are generated in memory and are not exported.
