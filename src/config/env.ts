@@ -21,3 +21,7 @@ if (!cacheResult.success) {
   throw new Error("CACHE_TTL_SECONDS and CACHE_MAX_KEYS must be positive integers");
 }
 export const cacheConfig = cacheResult.data;
+
+const proxyResult = z.string().regex(/^\d+$/).transform(Number).pipe(z.number().int().min(0).max(10)).safeParse(process.env.TRUST_PROXY_HOPS ?? '0');
+if (!proxyResult.success) throw new Error('TRUST_PROXY_HOPS must be an integer between 0 and 10');
+export const TRUST_PROXY_HOPS = proxyResult.data;
