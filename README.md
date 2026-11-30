@@ -276,3 +276,21 @@ npm.cmd run test:postman:cache
 Use the wrapper commands above instead of invoking Postman scripts directly; direct invocation without a disposable TEST_DATABASE_URL now fails before loading application code. PostgreSQL must be running and the configured role must have CREATE DATABASE permission. Unit-only checks remain available with `npm run test:unit`. Test-only configuration does not change normal application DATABASE_URL or production defaults.
 
 Remaining limits: this is targeted behavioral coverage, not an exhaustive penetration test or measured line-coverage guarantee. Cookie tests exercise attributes and CSRF over local HTTP, not browser HTTPS enforcement. In-memory invalidation is process-local; external writes rely on TTL. Abrupt termination can leave an isolated database for cleanup. Newman is external tooling with upstream dependency advisories and emits an fs.F_OK deprecation warning on this Node version; the project audit reports zero vulnerabilities. No frontend, production source, Prisma models or database configuration changed. Topic 3 has not started.
+
+### Topic 3 — Slide 46 Step 4: separate Neon configuration
+
+Paste the full Neon PostgreSQL connection string into **`.env.neon`**, variable **`DATABASE_URL`**, between its quotes. Keep Neon's supplied connection parameters. `.env.neon` is ignored by Git; `.env.neon.example` is the credential-free template. The existing `.env` and its local `library_secure_db` connection remain unchanged. Prisma config and the PostgreSQL adapter already read `DATABASE_URL`, so no schema or application changes are required.
+
+Neon is opt-in: when ready to run the API against Neon, build normally and start with `node --env-file=.env.neon dist/server.js`. Node loads the selected connection before dotenv reads `.env`; other existing settings still come from `.env`. A pre-existing shell DATABASE_URL takes precedence over Node's env-file, so clear that shell variable if selecting this file. Do not start until the URL is populated and the database schema is prepared in a later authorized step. Normal `npm run dev` / `npm start` continue to use local configuration. Do not run the test database provisioning scripts with Neon selected.
+
+No migrations, database connections, or schema changes were performed in this configuration step. Do not paste credentials into tracked examples or documentation.
+
+### Topic 3 — Slide 46 Step 6: Neon connection verification
+
+Explicitly parsed `.env.neon` and assigned its DATABASE_URL before importing the built API; validated the Neon hostname without printing connection credentials. Started the existing Express API on an ephemeral loopback port and confirmed a direct Neon `SELECT 1`. Two unique UUID-marked temporary accounts were registered; only the generated admin fixture was promoted for CRUD verification.
+
+Observed HTTP results: health 200; both registrations 201; USER and ADMIN login 200; missing JWT 401; authenticated list 200; USER create 403; ADMIN book create 201; USER retrieval 200; ADMIN update 200; refreshed list 200; ADMIN delete 204; deleted book retrieval 404. Creation, update and deletion were independently checked with direct Neon queries.
+
+Cleanup removed only this invocation's UUID-marked account emails/book marker and recorded book ID; refresh rows were removed by the existing user cascade. Sorted table-data fingerprints before/after matched for Neon and the local library_secure_db, including migration history. The local .env byte hash was unchanged. The temporary API was stopped and the one-off verification script removed. No migrations, resets, broad destructive tests or frontend changes were run.
+
+Both `.env` and `.env.neon` are excluded from Git; only the blank `.env.neon.example` is tracked. The PostgreSQL driver emitted an advisory about future sslmode semantics; current connection verification succeeded without changing the supplied URL. Verification used loopback HTTP, not public HTTPS or deployment. No Render deployment was started.

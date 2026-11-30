@@ -3,3 +3,8 @@ dist/
 .env
 *.log
 /src/generated/prisma
+
+# Secret environment variants (Neon, test, production, etc.)
+.env.*
+!.env.example
+!.env.*.example
