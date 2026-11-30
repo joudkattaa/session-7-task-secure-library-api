@@ -1,3 +1,4 @@
+import { cookieOptions } from "../middleware/security.js";
 
 import type { Request, Response } from "express";
 import * as authService from "../services/auth.service.js";
@@ -25,26 +26,29 @@ export async function login(
   const data = loginSchema.parse(req.body);
   const result = await authService.login(data);
 
-  res.status(200).json({ data: result });
+  res.cookie("refreshToken", result.refreshToken, { ...cookieOptions, maxAge: 7 * 24 * 60 * 60 * 1000 });
+  res.set("Cache-Control", "no-store").status(200).json({ data: result });
 }
 
 export async function refresh(
   req: Request,
   res: Response
 ): Promise<void> {
-  const data = refreshSchema.parse(req.body);
+  const data = refreshSchema.parse(req.cookies?.refreshToken ? { refreshToken: req.cookies.refreshToken } : req.body);
   const result = await authService.refresh(data.refreshToken);
 
-  res.status(200).json({ data: result });
+  res.cookie("refreshToken", result.refreshToken, { ...cookieOptions, maxAge: 7 * 24 * 60 * 60 * 1000 });
+  res.set("Cache-Control", "no-store").status(200).json({ data: result });
 }
 
 export async function logout(
   req: Request,
   res: Response
 ): Promise<void> {
-  const data = refreshSchema.parse(req.body);
+  const data = refreshSchema.parse(req.cookies?.refreshToken ? { refreshToken: req.cookies.refreshToken } : req.body);
 
   await authService.logout(data.refreshToken);
 
-  res.status(204).send();
+  res.clearCookie("refreshToken", cookieOptions).clearCookie("csrfToken", cookieOptions).status(204).send();
 }
+

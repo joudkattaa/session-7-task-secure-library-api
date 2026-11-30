@@ -1,3 +1,4 @@
+import { configureSecurity } from "./middleware/security.js";
 import express from "express";
 import { bookRouter } from "./routes/book.routes.js";
 import { requestLogger } from "./middleware/request-logger.js";
@@ -7,6 +8,7 @@ import authRouter from "./routes/auth.routes.js";
 
 export const app = express();
 
+configureSecurity(app);
 app.use(requestLogger);
 app.use(express.json());
 
@@ -21,3 +23,4 @@ app.use((_req, _res, next) => {
   next(new HttpError(404, "Route not found"));
 });
 app.use(errorHandler);
+
