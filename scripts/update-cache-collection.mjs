@@ -1,0 +1,22 @@
+import fs from 'node:fs';
+const p='postman/secure-library-api.postman_collection.json';const c=JSON.parse(fs.readFileSync(p));
+const items=[];
+function add(name,method,path,status,body,checks=[],role='adminToken') {items.push({name,request:{method,url:'{{baseUrl}}'+path,header:[{key:'Authorization',value:'Bearer {{'+role+'}}'},{key:'Content-Type',value:'application/json'}],...(body?{body:{mode:'raw',raw:JSON.stringify(body)}}:{})},event:[{listen:'test',script:{type:'text/javascript',exec:[`pm.test('HTTP ${status}',()=>pm.response.to.have.status(${status}));`,...checks]}}]});}
+const book={title:'Cache fixture',author:'Postman',genre:'Verification',available:true};
+add('MISS initial','GET','/api/books?a=1&b=2',200);
+add('HIT reordered query USER','GET','/api/books?b=2&a=1',200,null,[], 'userToken');
+add('MISS different query','GET','/api/books?a=2',200);
+add('Create invalidates','POST','/api/books',201,book,["pm.collectionVariables.set('cacheBookId',pm.response.json().data.id);"]);
+const contains="pm.test('Created book visible',()=>pm.expect(pm.response.json().data.some(b=>b.id===pm.collectionVariables.get('cacheBookId'))).to.eql(true));";
+add('MISS fresh create','GET','/api/books?a=1&b=2',200,null,[contains]);
+add('MISS other key after create','GET','/api/books?a=2',200,null,[contains]);
+add('Update invalidates','PATCH','/api/books/{{cacheBookId}}',200,{title:'Updated cache fixture'});
+add('MISS fresh update','GET','/api/books?a=1&b=2',200,null,["pm.test('Updated title visible',()=>pm.expect(pm.response.json().data.find(b=>b.id===pm.collectionVariables.get('cacheBookId')).title).to.eql('Updated cache fixture'));"]);
+add('MISS other key after update','GET','/api/books?a=2',200);
+add('Delete invalidates','DELETE','/api/books/{{cacheBookId}}',204);
+add('MISS fresh delete','GET','/api/books?a=1&b=2',200,null,["pm.test('Deleted book absent',()=>pm.expect(pm.response.json().data.some(b=>b.id===pm.collectionVariables.get('cacheBookId'))).to.eql(false));"]);
+add('MISS other key after delete','GET','/api/books?a=2',200);
+add('MISS expired TTL','GET','/api/books?a=1&b=2',200);
+add('HIT after TTL refill','GET','/api/books?a=1&b=2',200,null,["pm.test('Only safe book fields',()=>pm.response.json().data.forEach(b=>pm.expect(Object.keys(b).sort()).to.eql(['author','available','genre','id','title'])));"]);
+items.find(x=>x.name==='MISS expired TTL').event.unshift({listen:'prerequest',script:{type:'text/javascript',exec:['setTimeout(()=>{},2100);']}});
+c.item=c.item.filter(x=>x.name!=='Session 8 caching');c.item.push({name:'Session 8 caching',description:'Run with scripts/run-postman-cache.mjs for real cache counters and TTL delay; response assertions also work in Postman.',item:items});fs.writeFileSync(p,JSON.stringify(c,null,2)+'\n');

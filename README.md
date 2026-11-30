@@ -188,3 +188,23 @@ Book routes authenticate before the controller can read the in-memory cache; cre
 Only the explicit book fields `id`, `title`, `author`, `genre`, and `available` are selected and projected into cached lists. User records, credentials, password hashes, cookies and authentication tokens are never added to the list cache. Query keys remain hashed, bounded in count, and independent of Authorization and Cookie headers. Book and auth routes send `Cache-Control: no-store` (including denied requests) so browser/proxy caches cannot bypass server checks; server-side list caching remains enabled. Existing CSRF bootstrap already sends no-store.
 
 `tests/cache-security.test.mjs` verifies shared hits across two USER identities and ADMIN; rejection of absent, malformed, expired, wrong-role and wrong-type JWTs without cache access; all three USER mutation denials; explicit data projection; and auth route exclusion. TTL, invalidation, CRUD, database configuration and previous security controls are preserved. Step 5 is not included.
+
+### Session 8 Topic 2 — Step 5: final verification
+
+Reviewed the instructor's `src/services/ticket-list-cache.ts` and `ticket.service.ts` on the Session-8 branch. The Library adaptation retains node-cache TTL, max-key bounds, cloning, canonical query keys, cache-aside reads and post-mutation clearing. Unlike owner-scoped tickets, books are an identical shared catalogue for authenticated USER/ADMIN readers; no owner filtering or user-specific keys are needed. Query variants have distinct keys but do not introduce filtering. The library also guards against stale in-flight cache refills and explicitly projects safe book fields.
+
+Verification results:
+
+| Requirement | Evidence | Result |
+| --- | --- | --- |
+| 1. Integration | Configured node-cache, 60-second default TTL, key limit and cloning; typecheck/build | Pass |
+| 2. Cache-aside | Database call-count tests; Postman cache-counter observations for MISS/HIT and reordered/different queries | Pass |
+| 3. TTL/invalidation | Clock-driven configured TTL test; real Postman expiry; multiple query keys cleared after create/update/delete; fresh responses; failed writes and concurrent refill tests | Pass |
+| 4. Secure caching | Two USER identities and ADMIN share permitted books; warm cache rejects invalid JWTs; USER mutations denied; allowlisted payload excludes sensitive fields | Pass |
+| 5. Verification | 23 automated tests; caching Postman 14 requests/19 assertions plus direct hit/miss/invalidation observations; Topic 1 Postman 120 requests/123 assertions; npm audit zero vulnerabilities | Pass |
+
+The Topic 1 checks cover CORS, Helmet, Secure/HttpOnly/SameSite cookie attributes, CSRF rejection/acceptance, USER/ADMIN permissions and HTTP 429 boundaries. Automated regressions additionally cover Argon2 password hashing, registration escalation rejection, JWT validation, refresh rotation/replay rejection, logout and CRUD.
+
+Reproduce the caching Postman folder with `node scripts/update-cache-collection.mjs`, build, and run `node scripts/run-postman-cache.mjs` with `NEWMAN_PATH` pointing to isolated external Newman tooling (as described above). The runner uses unique temporary database fixtures and a fresh app process. It overrides TTL to two seconds only in its own process and waits 2.1 seconds before the expiry request; the application default remains 60. It observes cache counters directly without adding public debug routes or production response headers. In the Postman UI, adjust the TTL delay to match your server configuration. Run Topic 1 separately with `scripts/run-postman-security.mjs` so rate counters are isolated.
+
+Limitations remain: in-memory invalidation is per process, external database writes rely on TTL, and server cookie-attribute checks over local HTTP do not verify browser HTTPS transport. Newman remains external because its dependency tree has advisories; the application dependency audit is clean. No schema, database URL, runtime caching behavior, or course topics beyond verification changed in Step 5.
